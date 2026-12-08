@@ -4,21 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Geologic H2 Simulator</title>
-<meta name="claude:search" content="An interactive simulator of a geologic hydrogen system: hydrogen generated in basement rock migrates through a carrier bed into a sandstone reservoir under a dolomite seal. Enter porosity, permeability, thickness, generation rate and boundary settings, run a two-phase flow simulation in the browser, and see the hydrogen budget, a cross-section of gas saturation and pressure through time, and the cap-rock leakage and diffusion estimate. Looks like a stratigraphic log beside a lab notebook.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<meta name="claude:search" content="An interactive simulator of a geologic hydrogen system: hydrogen generated in basement rock migrates through a carrier bed into a sandstone reservoir under a dolomite seal. Enter porosity, permeability, thickness, generation rate and boundary settings, press Run to simulate two-phase flow in the browser, and see where the hydrogen ends up, a cross-section of gas saturation and pressure through time, and the cap-rock leakage and diffusion estimate. Has an About page with credits. Looks like a stratigraphic log beside a lab notebook.">
 <style>
 /* VOICE: a field geologist's log sheet, precise and calm, made for students and a research group.
    IDEA: a stratigraphic column, the strata colours of the four units carry through every chart.
    PICTURE: the live cross-section of the trap, mirrored about the well axis, scrubbed through time.
-   COLOUR and TYPE: white sheet, black ink, strata colours as the data hues, H2 teal as the accent. Archivo wide for titles.
+   COLOUR and TYPE: white sheet, black ink, strata colours as the data hues, H2 teal as the accent. Cambria throughout.
    LAYOUT: inputs in a left column like a log header, results large on the right; stacks on phones. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#111416);--ink:light-dark(#141414,#e9ecee);--mut:light-dark(#5c6166,#9aa3ab);--line:light-dark(#d9dcdf,#30363b);--panel:light-dark(#f4f5f6,#191d20);--acc:#0d9488;--warn:#c62828;
 --u0:#c0546a;--u1:#e0823a;--u2:#e3b94b;--u3:#5a7fa8;--sides:#8a9097;--top:#0d9488}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Cambria,"Times New Roman",Times,serif;overflow-x:clip}
+h1,h2{font-family:Cambria,"Times New Roman",Times,serif;font-weight:700;line-height:1.1;margin:0}
 .band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
 .fig{position:relative}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
 button,select,input{font:inherit;font-size:16px;color:inherit}
@@ -32,14 +30,16 @@ button,select,input{font:inherit;font-size:16px;color:inherit}
 header{border-top:10px solid var(--ink);display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
 header h1{font-size:clamp(30px,4vw,46px);text-wrap:balance}
 header p{margin:6px 0 0;color:var(--mut);max-width:68ch}
+.hbtn{display:inline-flex;align-items:center;text-decoration:none}
 .strata{display:flex;height:10px;margin-top:14px;max-width:360px}.strata i{flex:1}
 </style>
 <header class="band" style="padding-bottom:8px">
   <div>
     <h1>Geologic H<sub>2</sub> system simulator</h1>
-    <p>Hydrogen generated in the basement source migrates through the carrier, accumulates in the reservoir and is held, or not, by the cap. Set the rock and boundary inputs, run, and read the budget and cross-section. Two-phase, fully implicit, runs in your browser.</p>
+    <p>Hydrogen generated in the basement source migrates through the carrier, accumulates in the reservoir and is held, or not, by the cap. Set the rock and boundary inputs, run, and see where the H₂ ends up. Two-phase, fully implicit, runs in your browser.</p>
     <div class="strata" aria-hidden="true"><i style="background:var(--u3)"></i><i style="background:var(--u2)"></i><i style="background:var(--u1)"></i><i style="background:var(--u0)"></i></div>
   </div>
+  <a class="btn alt hbtn" href="#about" id="btnAbout">About</a>
 </header>
 
 <style>
@@ -70,7 +70,7 @@ label span{display:block;margin-bottom:2px}
 .prog{height:6px;background:var(--line);margin-top:10px}.prog i{display:block;height:100%;width:0;background:var(--acc)}
 #status{font-size:14px;color:var(--mut);margin-top:6px;min-height:22px}
 </style>
-<main class="band wrap">
+<main class="band wrap" id="simview">
 <section class="inputs" aria-label="Inputs">
   <label><span>Start from a case</span>
     <select id="preset">
@@ -86,7 +86,7 @@ label span{display:block;margin-bottom:2px}
     <button class="btn alt" id="reset">Reset inputs</button>
   </div>
   <div class="prog"><i id="bar"></i></div>
-  <div id="status" role="status">Ready. A run takes about 1 to 40 seconds.</div>
+  <div id="status" role="status">Ready. Set the inputs and press Run simulation. A run takes about 1 to 40 seconds.</div>
 
   <details open><summary>Rock units</summary>
     <table class="ut"><colgroup><col><col><col><col><col></colgroup>
@@ -104,7 +104,7 @@ label span{display:block;margin-bottom:2px}
       <label class="chk" style="align-self:end"><input type="checkbox" id="openTop"> Open top above cap</label>
     </div>
   </details>
-  <details><summary>Geometry and grid</summary>
+  <details open><summary>Geometry and grid</summary>
     <div class="grid2">
       <label><span>Model width, square (m)</span><input type="number" id="L" step="any" min="100"></label>
       <label><span>Unconformity depth (m)</span><input type="number" id="zUnconf" step="any" min="100"></label>
@@ -113,7 +113,7 @@ label span{display:block;margin-bottom:2px}
       <label><span>Radial cells (5 to 30)</span><input type="number" id="nr" step="1" min="5" max="30"></label>
     </div>
   </details>
-  <details><summary>Fluids and saturation functions</summary>
+  <details open><summary>Fluids and saturation functions</summary>
     <div class="grid2">
       <label><span>Temperature (°C)</span><input type="number" id="Tc" step="any"></label>
       <label><span>Brine density (kg/m³)</span><input type="number" id="rhoW" step="any" min="900"></label>
@@ -125,7 +125,7 @@ label span{display:block;margin-bottom:2px}
       <label><span>Corey exponent, H₂</span><input type="number" id="nH" step="any" min="1"></label>
     </div>
   </details>
-  <details><summary>Time, diffusion and checks</summary>
+  <details open><summary>Time, diffusion and checks</summary>
     <div class="grid2">
       <label><span>Simulated time (yr)</span><input type="number" id="Tend" step="any" min="10"></label>
       <label><span>Largest time step (yr)</span><input type="number" id="dtMax" step="any" min="1"></label>
@@ -142,7 +142,7 @@ label span{display:block;margin-bottom:2px}
 .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:3px solid var(--ink)}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .card{padding:12px 14px 14px 0;border-bottom:1px solid var(--line)}
-.card b{display:block;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:clamp(26px,3vw,40px);line-height:1.05;white-space:nowrap}
+.card b{display:block;font-family:Cambria,"Times New Roman",Times,serif;font-weight:700;font-size:clamp(26px,3vw,40px);line-height:1.05;white-space:nowrap}
 .card span{font-size:14px;color:var(--mut)}
 .card.bad b{color:var(--warn)}
 .sub{font-size:14px;color:var(--mut);margin:8px 0 0}
@@ -164,7 +164,7 @@ label span{display:block;margin-bottom:2px}
     <div class="card"><b>–</b><span>Out of the sides</span></div>
     <div class="card"><b>–</b><span>Peak source gradient</span></div>
   </div>
-  <p class="sub" id="runinfo">Run a case to see results. The figures below update when it finishes.</p>
+  <p class="sub" id="runinfo">No results yet. Press Run simulation; the figures below fill in when it finishes.</p>
 
   <h2>Cross-section through the centre</h2>
   <div class="ctl">
@@ -196,10 +196,10 @@ label span{display:block;margin-bottom:2px}
     <span><i style="background:var(--sides)"></i>Hydrostatic</span>
   </div>
 
-  <h2>Budget and diffusion</h2>
+  <h2>H₂ distribution and cap diffusion</h2>
   <div class="scroll"><table class="bt" id="btab"></table></div>
   <p class="sub" id="diff"></p>
-  <div class="row" style="margin-top:10px"><button class="btn alt" id="copy">Copy budget history (CSV)</button><span class="sub" id="copied" style="margin:0"></span></div>
+  <div class="row" style="margin-top:10px"><button class="btn alt" id="copy">Copy H₂ distribution history (CSV)</button><span class="sub" id="copied" style="margin:0"></span></div>
 </section>
 </main>
 
@@ -215,21 +215,13 @@ label span{display:block;margin-bottom:2px}
 .notes p,.notes li{font-size:15px;max-width:70ch}
 .notes ul{padding-left:18px;margin:0}
 </style>
-<section class="band notes" aria-label="Method">
+<section class="band notes" aria-label="Method" id="notes">
   <div>
     <h2>How it works</h2>
     <p>Brine and H₂ flow on an axisymmetric r–z grid: a cylinder with the same plan area as the square model, so it holds the same rock volume. Each time step is solved fully implicitly by Newton's method, with gravity, Brooks–Corey capillary pressure with an entry pressure, and Corey relative permeability. H₂ is generated uniformly in the source. The base is closed. The sides of the source and carrier are open to brine at hydrostatic pressure; H₂ leaves them only above the screen threshold (Screened), above the unit's own entry pressure (Open), or never (Closed). The open top passes any H₂ that crosses the whole cap. H₂ leaving each boundary is measured, and the closure value shows the mass balance error.</p>
     <p>Diffusion of dissolved H₂ through the cap is estimated after the run with Crank's slab solution, starting where free H₂ first reaches the cap base. Pore diffusivity is D<sub>m</sub>·φ<sup>m−1</sup>.</p>
   </div>
   <div>
-    <h2>Checked against MRST</h2>
-    <p>Same inputs as H2_system_v3.m, 20,000 years, 2 Mt generated (MRST / this app):</p>
-    <ul>
-      <li>Base case: reservoir 0.20 / 0.20 Mt, cap 0.045 / 0.046, through cap 0.25 / 0.22, sides 0.77 / 0.81.</li>
-      <li>Open sides: reservoir 0.16 / 0.16 Mt, sides 1.73 / 1.73.</li>
-      <li>Dome: reservoir 0.17 / 0.17 Mt, sides 1.65 / 1.64.</li>
-      <li>Peak source gradient: 0.90 / 0.93 psi/ft brine phase at about 300 years.</li>
-    </ul>
     <h2>Limits</h2>
     <ul>
       <li>The cylinder's open side is 11% shorter than the square's perimeter, so side losses differ slightly from the 3D model.</li>
@@ -237,6 +229,27 @@ label span{display:block;margin-bottom:2px}
       <li>Generated H₂ enters the free gas phase directly. Coarse cells: check overpressure and breakthrough timing with more cells.</li>
     </ul>
   </div>
+</section>
+
+
+<style>
+.about{max-width:70ch;margin:0 auto}
+.about h2{font-size:clamp(28px,3.5vw,38px);margin:8px 0 14px}
+.about p,.about li{font-size:17px}
+.credit{border-left:4px solid var(--acc);padding:4px 0 4px 16px;margin:22px 0 26px}
+.credit p{margin:4px 0}
+[hidden]{display:none!important}
+</style>
+<section class="band about" id="aboutview" hidden aria-label="About">
+  <h2>About the Geologic H₂ System Simulator</h2>
+  <p>This simulator models a natural (geologic) hydrogen system from generation to trapping. H₂ is generated in competent Precambrian basement, migrates upward through weathered or fractured basement at the unconformity, accumulates in the basal Mt Simon Sandstone, and is held, or not, by the Conasauga Group seal. Default rock properties follow a lithology table for eastern Ohio; every input can be changed.</p>
+  <p>Brine and hydrogen flow together on an axisymmetric grid with gravity, capillary entry pressures and relative permeability, solved fully implicitly in the browser. The results show how much H₂ stays in each unit, how much leaves through the sides and through the cap, how pressure builds in the source rock compared with a fracture gradient, and how much dissolved H₂ could diffuse through the cap over geologic time.</p>
+  <p>It is a screening and teaching tool, not a resource estimate: the results depend most on the side boundary condition, the entry pressures and the generation rate.</p>
+  <div class="credit">
+    <p>Designed by <strong>Dr. Vahid Atashbari</strong>, Youngstown State University.</p>
+    <p>App built using Claude AI.</p>
+  </div>
+  <a class="btn hbtn" href="#simulator" id="aboutBack">Back to the simulator</a>
 </section>
 
 <script type="text/plain" id="simsrc">
@@ -609,7 +622,7 @@ $('units').innerHTML = UF.map(f => `<tr><td>${UFL[f]}</td>` +
   [3, 2, 1, 0].map(u => `<td><input type="number" step="any" id="u${u}_${f}" aria-label="${UN[u]} ${UFL[f]}"></td>`).join('') + '</tr>').join('');
 
 function setForm(p) {
-  p.units.forEach((u, j) => UF.forEach(f => { $(`u${j}_${f}`).value = u[f]; }));
+  p.units.forEach((u, j) => UF.forEach(f => { const v = u[f]; $(`u${j}_${f}`).value = (v > 0 && v < 0.001) ? v.toExponential().replace('e-', 'e-') : v; }));
   KEYS.forEach(k => { $(k).value = p[k]; });
   $('autoPe').checked = p.autoPe; $('openTop').checked = p.openTop;
   syncPe();
@@ -734,7 +747,7 @@ function drawSec() {
   const W = sec.clientWidth, H = sec.clientHeight, dpr = window.devicePixelRatio || 1;
   sec.width = W * dpr; sec.height = H * dpr;
   const g = sec.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  g.font = '12px Archivo, sans-serif';
+  g.font = '13px Cambria, "Times New Roman", serif';
   if (!RES) { g.fillStyle = css('--mut'); g.fillText('No run yet.', 12, 24); return; }
   const G = RES.grid, nr = G.nr, nz = G.nz, field = $('field').value;
   const sn = RES.snaps[+$('tsl').value];
@@ -782,9 +795,9 @@ function axes(W, H, m, xmax, ymin, ymax, ylab, xlab) {
   const nice = (span, n) => { const r = span / n, p = 10 ** Math.floor(Math.log10(r)), q = r / p; return (q < 1.5 ? 1 : q < 3.5 ? 2 : q < 7.5 ? 5 : 10) * p; };
   const ys = nice(ymax - ymin, 4), xs = nice(xmax, W < 520 ? 3 : 5);
   let s = '';
-  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax + 1e-9; v += ys) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${+v.toFixed(3)}</text>`;
-  for (let t = 0; t <= xmax + 1e-9; t += xs) { const end = X(t) > W - m.r - 30; s += `<text x="${end ? W - m.r : X(t)}" y="${H - m.b + 16}" text-anchor="${end ? 'end' : 'middle'}" font-size="12" fill="var(--mut)">${t.toLocaleString()}</text>`; }
-  s += `<text x="${m.l}" y="${m.t - 6}" font-size="12" fill="var(--mut)">${ylab}</text><text x="${W - m.r}" y="${H - 2}" text-anchor="end" font-size="12" fill="var(--mut)">${xlab}</text>`;
+  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax + 1e-9; v += ys) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="13" font-family="Cambria, Times New Roman, serif" fill="var(--mut)">${+v.toFixed(3)}</text>`;
+  for (let t = 0; t <= xmax + 1e-9; t += xs) { const end = X(t) > W - m.r - 30; s += `<text x="${end ? W - m.r : X(t)}" y="${H - m.b + 16}" text-anchor="${end ? 'end' : 'middle'}" font-size="13" font-family="Cambria, Times New Roman, serif" fill="var(--mut)">${t.toLocaleString()}</text>`; }
+  s += `<text x="${m.l}" y="${m.t - 6}" font-size="13" font-family="Cambria, Times New Roman, serif" fill="var(--mut)">${ylab}</text><text x="${W - m.r}" y="${H - 2}" text-anchor="end" font-size="13" font-family="Cambria, Times New Roman, serif" fill="var(--mut)">${xlab}</text>`;
   return { X, Y, s };
 }
 function drawBud() {
@@ -817,6 +830,13 @@ $('field').addEventListener('change', drawSec);
 $('tsl').addEventListener('input', drawSec);
 const ro = new ResizeObserver(() => { drawSec(); drawBud(); drawGrad(); });
 ['secfig', 'budfig', 'gradfig'].forEach(id => ro.observe($(id)));
+function route() {
+  const ab = location.hash === '#about';
+  $('aboutview').hidden = !ab; $('simview').hidden = ab; $('notes').hidden = ab;
+  if (!ab) requestAnimationFrame(() => { drawSec(); drawBud(); drawGrad(); });
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route); route();
 $('copy').addEventListener('click', async () => {
   if (!RES) { $('copied').textContent = 'Run a case first.'; return; }
   const lines = ['years,source_kg,carrier_kg,reservoir_kg,cap_kg,out_sides_kg,out_top_kg,generated_kg,source_grad_brine_psift,source_grad_H2_psift']
@@ -824,7 +844,6 @@ $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(lines.join('\n')); $('copied').textContent = `Copied ${RES.hist.length} rows.`; }
   catch (e) { $('copied').textContent = 'Copy was blocked by the browser.'; }
 });
-$('run').click();
 }
 </script>
 </body>
