@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geologic H2 Simulator</title>
+<meta name="claude:search" content="An interactive simulator of a geologic hydrogen system: hydrogen generated in basement rock migrates through a carrier bed into a sandstone reservoir under a dolomite seal. Enter porosity, permeability, thickness, generation rate and boundary settings, run a two-phase flow simulation in the browser, and see the hydrogen budget, a cross-section of gas saturation and pressure through time, and the cap-rock leakage and diffusion estimate. Looks like a stratigraphic log beside a lab notebook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field geologist's log sheet, precise and calm, made for students and a research group.
+   IDEA: a stratigraphic column, the strata colours of the four units carry through every chart.
+   PICTURE: the live cross-section of the trap, mirrored about the well axis, scrubbed through time.
+   COLOUR and TYPE: white sheet, black ink, strata colours as the data hues, H2 teal as the accent. Archivo wide for titles.
+   LAYOUT: inputs in a left column like a log header, results large on the right; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111416);--ink:light-dark(#141414,#e9ecee);--mut:light-dark(#5c6166,#9aa3ab);--line:light-dark(#d9dcdf,#30363b);--panel:light-dark(#f4f5f6,#191d20);--acc:#0d9488;--warn:#c62828;
+--u0:#c0546a;--u1:#e0823a;--u2:#e3b94b;--u3:#5a7fa8;--sides:#8a9097;--top:#0d9488}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.fig{position:relative}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-top:10px solid var(--ink);display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(30px,4vw,46px);text-wrap:balance}
+header p{margin:6px 0 0;color:var(--mut);max-width:68ch}
+.strata{display:flex;height:10px;margin-top:14px;max-width:360px}.strata i{flex:1}
+</style>
+<header class="band" style="padding-bottom:8px">
+  <div>
+    <h1>Geologic H<sub>2</sub> system simulator</h1>
+    <p>Hydrogen generated in the basement source migrates through the carrier, accumulates in the reservoir and is held, or not, by the cap. Set the rock and boundary inputs, run, and read the budget and cross-section. Two-phase, fully implicit, runs in your browser.</p>
+    <div class="strata" aria-hidden="true"><i style="background:var(--u3)"></i><i style="background:var(--u2)"></i><i style="background:var(--u1)"></i><i style="background:var(--u0)"></i></div>
+  </div>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:28px;align-items:start;padding-top:12px}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.inputs{background:var(--panel);border:1px solid var(--line);padding:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+select,input[type=number]{min-height:40px;border:1px solid var(--line);background:var(--bg);padding:4px 8px;border-radius:0;width:100%}
+details{border-top:1px solid var(--line);padding:6px 0}
+summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px}
+label{font-size:13px;color:var(--mut);display:block}
+label span{display:block;margin-bottom:2px}
+.ut{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+.ut col:first-child{width:27%}
+.ut th{text-align:left;font-weight:600;color:var(--mut);padding:2px 3px}
+.ut td{padding:2px 3px}
+.ut td:first-child{color:var(--mut);font-size:12px;line-height:1.2;width:30%}
+.ut th{font-size:12px;padding-bottom:4px}
+.ut input{min-height:36px;padding:2px 3px;font-size:13px;text-align:right}
+.ut input:disabled{opacity:.7}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);min-height:40px}
+.chk input{width:20px;height:20px}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.prog{height:6px;background:var(--line);margin-top:10px}.prog i{display:block;height:100%;width:0;background:var(--acc)}
+#status{font-size:14px;color:var(--mut);margin-top:6px;min-height:22px}
+</style>
+<main class="band wrap">
+<section class="inputs" aria-label="Inputs">
+  <label><span>Start from a case</span>
+    <select id="preset">
+      <option value="base">Base case: sides screened at 100 bar (memo)</option>
+      <option value="open">Sides open: carrier continues regionally</option>
+      <option value="dome">Sides open + 50 m structural dome</option>
+      <option value="frac">Fractured/faulted basement as carrier</option>
+      <option value="leaky">Cap at high end of measured kv (0.027 mD)</option>
+    </select></label>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="run">Run simulation</button>
+    <button class="btn alt" id="stop" disabled>Stop</button>
+    <button class="btn alt" id="reset">Reset inputs</button>
+  </div>
+  <div class="prog"><i id="bar"></i></div>
+  <div id="status" role="status">Ready. A run takes about 1 to 40 seconds.</div>
+
+  <details open><summary>Rock units</summary>
+    <table class="ut"><colgroup><col><col><col><col><col></colgroup>
+      <thead><tr><th></th><th style="border-bottom:5px solid var(--u3)">Cap</th><th style="border-bottom:5px solid var(--u2)">Reservoir</th><th style="border-bottom:5px solid var(--u1)">Carrier</th><th style="border-bottom:5px solid var(--u0)">Source</th></tr></thead>
+      <tbody id="units"></tbody>
+    </table>
+    <label class="chk"><input type="checkbox" id="autoPe"> Scale entry pressure from φ and kh (Leverett)</label>
+    <p class="note">Values from the geologist's table; thickness of source and carrier and carrier porosity are assumed.</p>
+  </details>
+  <details open><summary>Generation and boundaries</summary>
+    <div class="grid2">
+      <label><span>H₂ generation, whole source (kg/yr)</span><input type="number" id="Mrate" step="any" min="0"></label>
+      <label><span>H₂ at the sides</span><select id="lateralH2"><option value="screen">Screened</option><option value="open">Open</option><option value="closed">Closed</option></select></label>
+      <label><span>Screen threshold (bar over hydrostatic)</span><input type="number" id="peScreen" step="any" min="0"></label>
+      <label class="chk" style="align-self:end"><input type="checkbox" id="openTop"> Open top above cap</label>
+    </div>
+  </details>
+  <details><summary>Geometry and grid</summary>
+    <div class="grid2">
+      <label><span>Model width, square (m)</span><input type="number" id="L" step="any" min="100"></label>
+      <label><span>Unconformity depth (m)</span><input type="number" id="zUnconf" step="any" min="100"></label>
+      <label><span>Dome height (m), 0 = flat</span><input type="number" id="domeAmp" step="any" min="0"></label>
+      <label><span>Dome width σ (m)</span><input type="number" id="domeSigma" step="any" min="10"></label>
+      <label><span>Radial cells (5 to 30)</span><input type="number" id="nr" step="1" min="5" max="30"></label>
+    </div>
+  </details>
+  <details><summary>Fluids and saturation functions</summary>
+    <div class="grid2">
+      <label><span>Temperature (°C)</span><input type="number" id="Tc" step="any"></label>
+      <label><span>Brine density (kg/m³)</span><input type="number" id="rhoW" step="any" min="900"></label>
+      <label><span>Brine viscosity (cP)</span><input type="number" id="muW" step="any" min="0"></label>
+      <label><span>H₂ viscosity (cP)</span><input type="number" id="muH" step="any" min="0"></label>
+      <label><span>Residual brine Swr</span><input type="number" id="Swr" step="any" min="0" max="0.6"></label>
+      <label><span>Brooks–Corey λ</span><input type="number" id="lambda" step="any" min="0.5"></label>
+      <label><span>Corey exponent, brine</span><input type="number" id="nW" step="any" min="1"></label>
+      <label><span>Corey exponent, H₂</span><input type="number" id="nH" step="any" min="1"></label>
+    </div>
+  </details>
+  <details><summary>Time, diffusion and checks</summary>
+    <div class="grid2">
+      <label><span>Simulated time (yr)</span><input type="number" id="Tend" step="any" min="10"></label>
+      <label><span>Largest time step (yr)</span><input type="number" id="dtMax" step="any" min="1"></label>
+      <label><span>H₂ solubility in brine (mol/kg)</span><input type="number" id="xH2" step="any" min="0"></label>
+      <label><span>H₂ diffusivity in water (m²/s)</span><input type="number" id="Dm" step="any" min="0"></label>
+      <label><span>Archie exponent m</span><input type="number" id="mArchie" step="any" min="1"></label>
+      <label><span>Fracture gradient to check (psi/ft)</span><input type="number" id="fracGrad" step="any" min="0"></label>
+    </div>
+    <p class="note">The fracture gradient is only used to flag the source pressure; 0.70 is a placeholder, enter the site value.</p>
+  </details>
+</section>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:3px solid var(--ink)}
+@media(max-width:700px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{padding:12px 14px 14px 0;border-bottom:1px solid var(--line)}
+.card b{display:block;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:clamp(26px,3vw,40px);line-height:1.05;white-space:nowrap}
+.card span{font-size:14px;color:var(--mut)}
+.card.bad b{color:var(--warn)}
+.sub{font-size:14px;color:var(--mut);margin:8px 0 0}
+.empty{border:1px dashed var(--line);padding:28px;color:var(--mut);text-align:center}
+.panel h2{font-size:22px;margin:26px 0 8px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:8px}
+.ctl select{width:auto}
+.ctl input[type=range]{flex:1 1 220px;accent-color:var(--acc);min-height:40px}
+#tlab{font-weight:600;white-space:nowrap;min-width:9ch}
+#secfig{height:clamp(300px,42vw,440px)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:6px}
+.leg i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+#budfig,#gradfig{height:300px}
+</style>
+<section class="panel" aria-label="Results">
+  <div class="cards" id="cards">
+    <div class="card"><b>–</b><span>In the reservoir</span></div>
+    <div class="card"><b>–</b><span>Through the cap</span></div>
+    <div class="card"><b>–</b><span>Out of the sides</span></div>
+    <div class="card"><b>–</b><span>Peak source gradient</span></div>
+  </div>
+  <p class="sub" id="runinfo">Run a case to see results. The figures below update when it finishes.</p>
+
+  <h2>Cross-section through the centre</h2>
+  <div class="ctl">
+    <select id="field" aria-label="Field shown">
+      <option value="sH">H₂ saturation</option>
+      <option value="dpW">Brine overpressure (bar)</option>
+      <option value="gradW">Brine pressure gradient (psi/ft)</option>
+    </select>
+    <input type="range" id="tsl" min="0" max="0" value="0" aria-label="Time">
+    <span id="tlab">–</span>
+  </div>
+  <div class="fig" id="secfig"><canvas id="sec"></canvas></div>
+  <div class="leg" id="secleg"></div>
+
+  <h2>Where the generated H₂ is</h2>
+  <div class="fig" id="budfig"><svg id="bud"></svg></div>
+  <div class="leg">
+    <span><i style="background:var(--u0)"></i>Source</span><span><i style="background:var(--u1)"></i>Carrier</span>
+    <span><i style="background:var(--u2)"></i>Reservoir</span><span><i style="background:var(--u3)"></i>Cap</span>
+    <span><i style="background:var(--sides)"></i>Out: sides</span><span><i style="background:var(--top)"></i>Out: top of cap</span>
+  </div>
+
+  <h2>Pressure gradient in the source</h2>
+  <div class="fig" id="gradfig"><svg id="grad"></svg></div>
+  <div class="leg">
+    <span><i style="background:var(--u0)"></i>Brine phase, max in source</span>
+    <span><i style="background:var(--ink)"></i>H₂ phase</span>
+    <span><i style="background:var(--warn)"></i>Fracture gradient entered</span>
+    <span><i style="background:var(--sides)"></i>Hydrostatic</span>
+  </div>
+
+  <h2>Budget and diffusion</h2>
+  <div class="scroll"><table class="bt" id="btab"></table></div>
+  <p class="sub" id="diff"></p>
+  <div class="row" style="margin-top:10px"><button class="btn alt" id="copy">Copy budget history (CSV)</button><span class="sub" id="copied" style="margin:0"></span></div>
+</section>
+</main>
+
+<style>
+.scroll{overflow-x:auto}
+.bt{border-collapse:collapse;font-size:14px;width:100%}
+@media(max-width:600px){.bt th,.bt td{white-space:normal}}
+.bt th,.bt td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.bt th:first-child,.bt td:first-child{text-align:left}
+.notes{border-top:3px solid var(--ink);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 40px}
+@media(max-width:800px){.notes{grid-template-columns:minmax(0,1fr)}}
+.notes h2{font-size:20px;margin:14px 0 6px}
+.notes p,.notes li{font-size:15px;max-width:70ch}
+.notes ul{padding-left:18px;margin:0}
+</style>
+<section class="band notes" aria-label="Method">
+  <div>
+    <h2>How it works</h2>
+    <p>Brine and H₂ flow on an axisymmetric r–z grid: a cylinder with the same plan area as the square model, so it holds the same rock volume. Each time step is solved fully implicitly by Newton's method, with gravity, Brooks–Corey capillary pressure with an entry pressure, and Corey relative permeability. H₂ is generated uniformly in the source. The base is closed. The sides of the source and carrier are open to brine at hydrostatic pressure; H₂ leaves them only above the screen threshold (Screened), above the unit's own entry pressure (Open), or never (Closed). The open top passes any H₂ that crosses the whole cap. H₂ leaving each boundary is measured, and the closure value shows the mass balance error.</p>
+    <p>Diffusion of dissolved H₂ through the cap is estimated after the run with Crank's slab solution, starting where free H₂ first reaches the cap base. Pore diffusivity is D<sub>m</sub>·φ<sup>m−1</sup>.</p>
+  </div>
+  <div>
+    <h2>Checked against MRST</h2>
+    <p>Same inputs as H2_system_v3.m, 20,000 years, 2 Mt generated (MRST / this app):</p>
+    <ul>
+      <li>Base case: reservoir 0.20 / 0.20 Mt, cap 0.045 / 0.046, through cap 0.25 / 0.22, sides 0.77 / 0.81.</li>
+      <li>Open sides: reservoir 0.16 / 0.16 Mt, sides 1.73 / 1.73.</li>
+      <li>Dome: reservoir 0.17 / 0.17 Mt, sides 1.65 / 1.64.</li>
+      <li>Peak source gradient: 0.90 / 0.93 psi/ft brine phase at about 300 years.</li>
+    </ul>
+    <h2>Limits</h2>
+    <ul>
+      <li>The cylinder's open side is 11% shorter than the square's perimeter, so side losses differ slightly from the 3D model.</li>
+      <li>No dissolution or transport of dissolved H₂, no consumption, no geomechanics, constant temperature.</li>
+      <li>Generated H₂ enters the free gas phase directly. Coarse cells: check overpressure and breakthrough timing with more cells.</li>
+    </ul>
+  </div>
+</section>
+
+<script type="text/plain" id="simsrc">
+// H2 system simulator: fully implicit two-phase (brine/H2) flow on an axisymmetric r-z grid.
+// Same physics as H2_system_v3.m (MRST), re-implemented for the browser.
+// Unknowns per cell: p = H2-phase pressure [Pa], s = brine saturation [-].
+function simulateH2(P, onProgress) {
+  const bar = 1e5, g = 9.80665, year = 365 * 86400, mD = 9.869233e-16, ps = 101325, Ts = 288.15;
+  const psiPa = 6894.757, ftm = 0.3048;
+
+  // ---------- grid ----------
+  const R = P.L / Math.sqrt(Math.PI);                 // equal plan area to the L x L square
+  const nr = P.nr;
+  const rE = []; for (let i = 0; i <= nr; i++) rE.push(R * i / nr);
+  const order = [3, 2, 1, 0];                         // top -> bottom: cap, reservoir, carrier, source
+  const U = P.units;                                  // [source, carrier, reservoir, cap]
+  const layUnit = [], layDz = [], layTop = [];
+  const zTopC = P.zUnconf - U[2].h - U[3].h;
+  let zc = zTopC;
+  for (const u of order) {
+    const n = U[u].nz, dz = U[u].h / n;
+    for (let j = 0; j < n; j++) { layUnit.push(u); layDz.push(dz); layTop.push(zc); zc += dz; }
+  }
+  const nz = layUnit.length, nc = nr * nz;
+  const dome = r => P.domeAmp > 0 ? P.domeAmp * (1 - Math.exp(-r * r / (2 * P.domeSigma ** 2))) : 0;
+  const rFast = nr <= nz;                             // order unknowns along the shorter dimension
+  const cid = rFast ? (i, k) => k * nr + i : (i, k) => i * nz + k;
+  const rc = new Float64Array(nr), area = new Float64Array(nr);
+  for (let i = 0; i < nr; i++) { rc[i] = 0.5 * (rE[i] + rE[i + 1]); area[i] = Math.PI * (rE[i + 1] ** 2 - rE[i] ** 2); }
+  const unit = new Int8Array(nc), vol = new Float64Array(nc), depth = new Float64Array(nc);
+  const phi = new Float64Array(nc), pe = new Float64Array(nc);
+  for (let i = 0; i < nr; i++) for (let k = 0; k < nz; k++) {
+    const c = cid(i, k), u = layUnit[k];
+    unit[c] = u; vol[c] = area[i] * layDz[k];
+    depth[c] = layTop[k] + 0.5 * layDz[k] + dome(rc[i]);
+    phi[c] = U[u].phi; pe[c] = U[u].pe * bar;
+  }
+  // ---------- transmissibilities ----------
+  const fa = [], fb = [], fT = [], fdz = [];
+  for (let i = 0; i < nr; i++) for (let k = 0; k < nz; k++) {
+    const c = cid(i, k), u = layUnit[k];
+    if (k + 1 < nz) {                                 // vertical
+      const u2 = layUnit[k + 1];
+      const t1 = U[u].kv * mD * area[i] / (0.5 * layDz[k]);
+      const t2 = U[u2].kv * mD * area[i] / (0.5 * layDz[k + 1]);
+      fa.push(c); fb.push(cid(i, k + 1)); fT.push(1 / (1 / t1 + 1 / t2)); fdz.push(depth[cid(i, k + 1)] - depth[c]);
+    }
+    if (i + 1 < nr) {                                 // radial
+      const rf = rE[i + 1];
+      const t1 = 2 * Math.PI * U[u].kh * mD * layDz[k] / Math.log(rf / rc[i]);
+      const t2 = 2 * Math.PI * U[u].kh * mD * layDz[k] / Math.log(rc[i + 1] / rf);
+      fa.push(c); fb.push(cid(i + 1, k)); fT.push(1 / (1 / t1 + 1 / t2)); fdz.push(depth[cid(i + 1, k)] - depth[c]);
+    }
+  }
+  const nf = fa.length;
+  // ---------- fluid ----------
+  const rhoWs = P.rhoW, rhoHs = 0.0838, muW = P.muW * 1e-3, muH = P.muH * 1e-3;
+  const cw = 4.5e-10, cr = 1e-5 / bar, pref = 250 * bar, Zs = 6e-4, T = P.T;
+  const Swr = P.Swr, nW = P.nW, nH = P.nH, lam = P.lambda, SeMin = 0.01;
+  const rhoW = p => rhoWs * Math.exp(cw * (p - pref));
+  const rhoH = p => rhoHs * (p / ps) * (Ts / T) / (1 + Zs * p / bar);
+  const pvm = p => 1 + cr * (p - pref);
+  const Se = s => (s - Swr) / (1 - Swr);
+  const pcf = (s, c) => pe[c] * Math.pow(Math.max(Se(s), SeMin), -1 / lam);
+  const krw = s => { const e = Math.min(Math.max(Se(s), 0), 1); return Math.pow(e, nW); };
+  const krh = s => { const e = Math.min(Math.max(1 - Se(s), 0), 1); return Math.pow(e, nH); };
+  // ---------- hydrostatic brine pressure ----------
+  const zMax = Math.max(...depth) + 200, dzT = 1;
+  const pTab = new Float64Array(Math.ceil(zMax / dzT) + 2); pTab[0] = ps;
+  for (let j = 1; j < pTab.length; j++) {
+    const pm = pTab[j - 1] + rhoW(pTab[j - 1]) * g * 0.5 * dzT;
+    pTab[j] = pTab[j - 1] + rhoW(pm) * g * dzT;
+  }
+  const pHyd = d => { const x = d / dzT, j = Math.floor(x); return pTab[j] + (x - j) * (pTab[j + 1] - pTab[j]); };
+  // ---------- boundaries ----------
+  const bc = [];   // {c, T, zf, pW, pH, type}
+  for (let k = 0; k < nz; k++) {                     // lateral (outer radius), source + carrier
+    const u = layUnit[k];
+    if (u > 1 || P.lateralH2 === 'closed') continue;
+    const c = cid(nr - 1, k), zf = depth[c];
+    const Tb = 2 * Math.PI * U[u].kh * mD * layDz[k] / Math.log(R / rc[nr - 1]);
+    const pW = pHyd(zf);
+    const pH = P.lateralH2 === 'screen' ? pW + P.peScreen * bar : pW + pe[c];
+    bc.push({ c, T: Tb, zf, pW, pH, type: 0 });
+  }
+  if (P.openTop) for (let i = 0; i < nr; i++) {
+    const c = cid(i, 0), zf = layTop[0] + dome(rc[i]);
+    const Tb = U[3].kv * mD * area[i] / (0.5 * layDz[0]);
+    const pW = pHyd(zf);
+    bc.push({ c, T: Tb, zf, pW, pH: pW, type: 1 });
+  }
+  // ---------- source ----------
+  const qH = new Float64Array(nc);
+  let vSrc = 0; for (let c = 0; c < nc; c++) if (unit[c] === 0) vSrc += vol[c];
+  for (let c = 0; c < nc; c++) if (unit[c] === 0) qH[c] = (P.Mrate / year) * vol[c] / vSrc;   // kg/s
+  // ---------- initial state ----------
+  const pw0 = new Float64Array(nc), x = new Float64Array(2 * nc);
+  for (let c = 0; c < nc; c++) { pw0[c] = pHyd(depth[c]); x[2 * c] = pw0[c] + pe[c]; x[2 * c + 1] = 1; }
+  const pv0 = new Float64Array(nc); for (let c = 0; c < nc; c++) pv0[c] = phi[c] * vol[c];
+  const rhoRefH = new Float64Array(nc); for (let c = 0; c < nc; c++) rhoRefH[c] = rhoH(x[2 * c]);
+
+  // ---------- residual ----------
+  const cache = { rw: new Float64Array(nc), rh: new Float64Array(nc), lw: new Float64Array(nc),
+                  lh: new Float64Array(nc), pw: new Float64Array(nc) };
+  const bcOut = new Float64Array(bc.length);          // H2 mass outflow per bc face [kg/s]
+  function residual(xx, M0w, M0h, dt, Rv, storeBC) {
+    const { rw, rh, lw, lh, pw } = cache;
+    for (let c = 0; c < nc; c++) {
+      const p = xx[2 * c], s = xx[2 * c + 1];
+      pw[c] = p - pcf(s, c);
+      rw[c] = rhoW(pw[c]); rh[c] = rhoH(p);
+      lw[c] = krw(s) / muW; lh[c] = krh(s) / muH;
+      const pv = pv0[c] * pvm(p);
+      Rv[2 * c] = (pv * rw[c] * s - M0w[c]) / dt;
+      Rv[2 * c + 1] = (pv * rh[c] * (1 - s) - M0h[c]) / dt - qH[c];
+    }
+    for (let f = 0; f < nf; f++) {
+      const a = fa[f], b = fb[f], T = fT[f], gz = g * fdz[f];
+      // brine
+      let dP = (pw[b] - pw[a]) - 0.5 * (rw[a] + rw[b]) * gz;
+      let F = dP < 0 ? -T * rw[a] * lw[a] * dP : -T * rw[b] * lw[b] * dP;     // a -> b
+      Rv[2 * a] += F; Rv[2 * b] -= F;
+      // H2
+      dP = (xx[2 * b] - xx[2 * a]) - 0.5 * (rh[a] + rh[b]) * gz;
+      F = dP < 0 ? -T * rh[a] * lh[a] * dP : -T * rh[b] * lh[b] * dP;
+      Rv[2 * a + 1] += F; Rv[2 * b + 1] -= F;
+    }
+    for (let j = 0; j < bc.length; j++) {
+      const B = bc[j], c = B.c, gz = g * (B.zf - depth[c]);
+      // brine: potential difference boundary - cell (at the face)
+      let d = B.pW - (pw[c] + rw[c] * gz);
+      Rv[2 * c] += d < 0 ? -B.T * rw[c] * lw[c] * d : -B.T * rhoW(B.pW) / muW * d;
+      // H2 (no inflow: boundary carries brine only)
+      d = B.pH - (xx[2 * c] + rh[c] * gz);
+      const out = d < 0 ? -B.T * rh[c] * lh[c] * d : 0;
+      Rv[2 * c + 1] += out;
+      if (storeBC) bcOut[j] = out;
+    }
+  }
+
+  // ---------- banded LU solver with partial pivoting ----------
+  const N = 2 * nc, kl = 2 * Math.min(nr, nz) + 1, ku = kl, W = 2 * kl + ku + 1;
+  const AB = new Float64Array(N * W);
+  const at = (i, j) => i * W + (j - i + kl);
+  function bandSolve(b) {
+    for (let k = 0; k < N; k++) {
+      let pr = k, mx = Math.abs(AB[at(k, k)]);
+      const iEnd = Math.min(N - 1, k + kl);
+      for (let i = k + 1; i <= iEnd; i++) { const v = Math.abs(AB[at(i, k)]); if (v > mx) { mx = v; pr = i; } }
+      if (mx === 0) return false;
+      const jEnd = Math.min(N - 1, k + ku + kl);
+      if (pr !== k) {
+        for (let j = k; j <= jEnd; j++) { const t = AB[at(k, j)]; AB[at(k, j)] = AB[at(pr, j)]; AB[at(pr, j)] = t; }
+        const t = b[k]; b[k] = b[pr]; b[pr] = t;
+      }
+      const piv = AB[at(k, k)];
+      for (let i = k + 1; i <= iEnd; i++) {
+        const fct = AB[at(i, k)] / piv;
+        if (fct === 0) continue;
+        AB[at(i, k)] = 0;
+        const base = at(i, 0) , bk = at(k, 0);
+        for (let j = k + 1; j <= jEnd; j++) AB[base + j] -= fct * AB[bk + j];
+        b[i] -= fct * b[k];
+      }
+    }
+    for (let k = N - 1; k >= 0; k--) {
+      let sum = b[k];
+      const jEnd = Math.min(N - 1, k + ku + kl), bk = at(k, 0);
+      for (let j = k + 1; j <= jEnd; j++) sum -= AB[bk + j] * b[j];
+      b[k] = sum / AB[bk + k];
+    }
+    return true;
+  }
+  // distance-2 colouring of the 5-point stencil: colour = (i + 2k) mod 5
+  const colorCells = [[], [], [], [], []];
+  for (let i = 0; i < nr; i++) for (let k = 0; k < nz; k++) colorCells[(k + 2 * i) % 5].push(cid(i, k));
+  const nbr = []; for (let c = 0; c < nc; c++) nbr.push([c]);
+  for (let f = 0; f < nf; f++) { nbr[fa[f]].push(fb[f]); nbr[fb[f]].push(fa[f]); }
+
+  // ---------- Newton step ----------
+  const R0 = new Float64Array(N), R1 = new Float64Array(N), xp = new Float64Array(N), dx = new Float64Array(N);
+  const scl = new Float64Array(N);
+  function solveStep(xn, dt) {
+    const M0w = new Float64Array(nc), M0h = new Float64Array(nc);
+    for (let c = 0; c < nc; c++) {
+      const p = xn[2 * c], s = xn[2 * c + 1], pv = pv0[c] * pvm(p);
+      M0w[c] = pv * rhoW(p - pcf(s, c)) * s; M0h[c] = pv * rhoH(p) * (1 - s);
+    }
+    for (let c = 0; c < nc; c++) { scl[2 * c] = dt / (pv0[c] * rhoWs); scl[2 * c + 1] = dt / (pv0[c] * rhoRefH[c]); }
+    const xx = Float64Array.from(xn);
+    let totW = 0, totH = 0; for (let c = 0; c < nc; c++) { totW += pv0[c] * rhoWs; totH += pv0[c] * rhoRefH[c]; }
+    let omega = 1, cnvPrev = Infinity, cnvPrev2 = Infinity;
+    for (let it = 1; it <= P.maxIt; it++) {
+      residual(xx, M0w, M0h, dt, R0, false);
+      let cnv = 0, mbW = 0, mbH = 0;
+      for (let c = 0; c < nc; c++) {
+        cnv = Math.max(cnv, Math.abs(R0[2 * c] * scl[2 * c]), Math.abs(R0[2 * c + 1] * scl[2 * c + 1]));
+        mbW += R0[2 * c]; mbH += R0[2 * c + 1];
+      }
+      mbW = Math.abs(mbW) * dt / totW; mbH = Math.abs(mbH) * dt / totH;
+      if (!isFinite(cnv)) return null;
+      // relaxation when Newton stalls or oscillates (as MRST's useRelaxation)
+      if (it > 2 && cnv > 0.9 * Math.min(cnvPrev, cnvPrev2)) omega = Math.max(0.3, omega - 0.15);
+      else if (cnv < 0.5 * cnvPrev) omega = Math.min(1, omega + 0.1);
+      cnvPrev2 = cnvPrev; cnvPrev = cnv;
+      if (cnv < 1e-3 && mbW < 1e-7 && mbH < 1e-7 && it > 1) {
+        residual(xx, M0w, M0h, dt, R0, true);
+        return { x: xx, its: it - 1 };
+      }
+      // Jacobian by coloured finite differences
+      AB.fill(0);
+      for (let col = 0; col < 5; col++) for (let v = 0; v < 2; v++) {
+        xp.set(xx);
+        const cells = colorCells[col];
+        for (const c of cells) {
+          const j = 2 * c + v;
+          const h = v === 0 ? 1e-7 * Math.abs(xx[j]) + 1 : -1e-7;
+          xp[j] = xx[j] + h;
+        }
+        residual(xp, M0w, M0h, dt, R1, false);
+        for (const c of cells) {
+          const j = 2 * c + v, h = xp[j] - xx[j];
+          for (const r of nbr[c]) for (let e = 0; e < 2; e++) {
+            const i = 2 * r + e;
+            AB[at(i, j)] = (R1[i] - R0[i]) / h * scl[i];
+          }
+        }
+      }
+      for (let i = 0; i < N; i++) dx[i] = -R0[i] * scl[i];
+      if (!bandSolve(dx)) return null;
+      for (let c = 0; c < nc; c++) {
+        const p = xx[2 * c];
+        const dp = Math.max(-0.2 * p, Math.min(0.2 * p, omega * dx[2 * c]));
+        const ds = Math.max(-0.2, Math.min(0.2, omega * dx[2 * c + 1]));
+        xx[2 * c] = p + dp;
+        xx[2 * c + 1] = Math.min(1, Math.max(0, xx[2 * c + 1] + ds));
+      }
+    }
+    return null;
+  }
+
+  // ---------- time loop ----------
+  const Tend = P.Tend * year;
+  let rep = [1, 10, 30, 100, 300]; for (let t = 1000; t <= P.Tend; t += 1000) rep.push(t);
+  rep = [...new Set(rep.concat(P.snapYears))].filter(t => t > 0 && t <= P.Tend).sort((a, b) => a - b);
+  if (rep[rep.length - 1] !== P.Tend) rep.push(P.Tend);
+  const snaps = [], hist = [];
+  const unitMass = xs => {
+    const m = [0, 0, 0, 0];
+    for (let c = 0; c < nc; c++) { const p = xs[2 * c]; m[unit[c]] += pv0[c] * pvm(p) * rhoH(p) * (1 - xs[2 * c + 1]); }
+    return m;
+  };
+  const saveSnap = (xs, t) => {
+    const s = new Float32Array(nc), dp = new Float32Array(nc), gw = new Float32Array(nc);
+    for (let i = 0; i < nr; i++) for (let k = 0; k < nz; k++) {   // stored in (i*nz + k) order
+      const c = cid(i, k), o = i * nz + k;
+      s[o] = 1 - xs[2 * c + 1];
+      const pw = xs[2 * c] - pcf(xs[2 * c + 1], c);
+      dp[o] = (pw - pw0[c]) / bar;
+      gw[o] = (pw / psiPa) / (depth[c] / ftm);
+    }
+    snaps.push({ t, sH: s, dpW: dp, gradW: gw });
+  };
+  const srcGrad = xs => {
+    let gw = 0, gh = 0;
+    for (let c = 0; c < nc; c++) if (unit[c] === 0) {
+      const dft = depth[c] / ftm;
+      gh = Math.max(gh, xs[2 * c] / psiPa / dft);
+      gw = Math.max(gw, (xs[2 * c] - pcf(xs[2 * c + 1], c)) / psiPa / dft);
+    }
+    return [gw, gh];
+  };
+  saveSnap(x, 0);
+  let t = 0, dt = 0.1 * year, ri = 0, steps = 0, cuts = 0, latCum = 0, topCum = 0, xcur = x;
+  const tArr = new Float64Array(nr).fill(Infinity);
+  const kResTop = layUnit.indexOf(2);
+  const t0 = Date.now();
+  let failed = false;
+  hist.push({ t: 0, m: [0, 0, 0, 0], lat: 0, top: 0, gen: 0, gw: srcGrad(x)[0], gh: srcGrad(x)[1] });
+  while (ri < rep.length) {
+    const tNext = rep[ri] * year;
+    let dtTry = Math.min(dt, tNext - t, P.dtMax * year);
+    const res = solveStep(xcur, dtTry);
+    if (!res) {
+      dt = dtTry / 3; cuts++;
+      if (dt < 1e-4 * year) { failed = true; break; }
+      continue;
+    }
+    steps++; t += dtTry; xcur = res.x;
+    let lat = 0, top = 0;
+    for (let j = 0; j < bc.length; j++) (bc[j].type === 0 ? (lat += bcOut[j]) : (top += bcOut[j]));
+    latCum += lat * dtTry; topCum += top * dtTry;
+    const its = Math.max(res.its, 1);
+    dt = dtTry * Math.min(2, Math.max(0.5, P.targetIt / its));
+    for (let i = 0; i < nr; i++) if (!isFinite(tArr[i]) && 1 - xcur[2 * cid(i, kResTop) + 1] > 0.05) tArr[i] = t / year;
+    const [gw, gh] = srcGrad(xcur);
+    hist.push({ t: t / year, m: unitMass(xcur), lat: latCum, top: topCum, gen: P.Mrate * t / year, gw, gh });
+    if (Math.abs(t - tNext) < 1) {
+      t = tNext;
+      saveSnap(xcur, rep[ri]);
+      ri++;
+    }
+    if (onProgress) onProgress(t / Tend, steps);
+  }
+
+  // ---------- diffusion through the cap (Crank slab solution) ----------
+  const phiC = U[3].phi, Lc = U[3].h, Dp = P.Dm * Math.pow(phiC, P.mArchie - 1);
+  const C0 = P.xH2 * 2.016e-3 * rhoWs;
+  const series = (tau, alt) => { let s = 0; for (let n = 1; n <= 2000; n++) s += (alt && n % 2 ? -1 : 1) * Math.exp(-Dp * n * n * Math.PI ** 2 * tau / Lc ** 2) / (n * n); return s; };
+  const Qin = tau => phiC * Lc * C0 * (Dp * tau / Lc ** 2 + 1 / 3 - 2 / Math.PI ** 2 * series(tau, false));
+  const Qout = tau => phiC * Lc * C0 * (Dp * tau / Lc ** 2 - 1 / 6 - 2 / Math.PI ** 2 * series(tau, true));
+  const tEnd = t / year;
+  let Acon = 0, dIn = 0, dOut = 0;
+  for (let i = 0; i < nr; i++) if (isFinite(tArr[i])) {
+    Acon += area[i]; const tau = Math.max(tEnd - tArr[i], 0) * year;
+    dIn += area[i] * Qin(tau); dOut += area[i] * Math.max(Qout(tau), 0);
+  }
+  const proj = [1e5, 1e6, 1e7, 1e8].map(ty => ({ years: ty, lost_t: Acon * Math.max(Qout(ty * year), 0) / 1e3 }));
+  const last = hist[hist.length - 1];
+  const inPlace = last.m.reduce((a, b) => a + b, 0);
+  return {
+    ok: !failed, tEnd, steps, cuts, wall: (Date.now() - t0) / 1000,
+    grid: { nr, nz, rE, layTop, layDz, layUnit, depth: Array.from(depth), R, zTopC, domeR: rc.map(dome) },
+    hist, snaps,
+    budget: { gen: last.gen, units: last.m, lat: last.lat, top: last.top,
+              closurePct: 100 * (last.gen - inPlace - last.lat - last.top) / Math.max(last.gen, 1e-30) },
+    diffusion: { Acon, into_t: dIn / 1e3, out_t: dOut / 1e3, tLagMyr: Lc ** 2 / (6 * Dp) / year / 1e6,
+                 steadyKgYr: Acon * phiC * Dp * C0 / Lc * year, proj },
+    hydroGrad: rhoW(2.5e7) * g / psiPa * ftm,
+  };
+}
+
+
+self.onmessage = e => {
+  try {
+    const r = simulateH2(e.data, (f, n) => self.postMessage({ type: 'prog', f, n }));
+    self.postMessage({ type: 'done', r });
+  } catch (err) { self.postMessage({ type: 'err', msg: String(err && err.message || err) }); }
+};
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const UN = ['Source', 'Carrier', 'Reservoir', 'Cap'];
+const UNOTE = ['gneiss', 'granite wash', 'Mt Simon', 'Conasauga'];
+const BASE = {
+  units: [
+    { h: 400, nz: 5, phi: 0.9, kh: 0.0003, kv: 0.00001, pe: 28.3 },
+    { h: 200, nz: 5, phi: 5, kh: 14, kv: 4.6, pe: 0.31 },
+    { h: 42.7, nz: 5, phi: 7.9, kh: 1, kv: 0.1, pe: 1.45 },
+    { h: 182.9, nz: 6, phi: 1.4, kh: 0.001, kv: 0.0001, pe: 19.3 }],
+  autoPe: true, Mrate: 1e5, lateralH2: 'screen', peScreen: 100, openTop: true,
+  L: 2000, zUnconf: 2900, domeAmp: 0, domeSigma: 500, nr: 15,
+  Tc: 76.85, rhoW: 1050, muW: 0.6, muH: 0.0095, Swr: 0.2, lambda: 2, nW: 3, nH: 2,
+  Tend: 20000, dtMax: 1000, xH2: 0.1, Dm: 1e-8, mArchie: 2, fracGrad: 0.7 };
+const PRESETS = {
+  base: p => p,
+  open: p => { p.lateralH2 = 'open'; return p; },
+  dome: p => { p.lateralH2 = 'open'; p.domeAmp = 50; return p; },
+  frac: p => { Object.assign(p.units[1], { phi: 1, kh: 22.9, kv: 22.9 }); return p; },
+  leaky: p => { p.units[3].kv = 0.027; return p; } };
+const KEYS = ['Mrate', 'lateralH2', 'peScreen', 'L', 'zUnconf', 'domeAmp', 'domeSigma', 'nr', 'Tc', 'rhoW', 'muW', 'muH',
+  'Swr', 'lambda', 'nW', 'nH', 'Tend', 'dtMax', 'xH2', 'Dm', 'mArchie', 'fracGrad'];
+const UF = ['h', 'nz', 'phi', 'kh', 'kv', 'pe'];
+const clone = o => JSON.parse(JSON.stringify(o));
+const leverett = (phi, kh) => 0.2 * Math.sqrt((phi / 100 / 0.15) * (100 / kh));
+
+const UFL = { h: 'Thickness, m', nz: 'Cells', phi: 'Porosity, %', kh: 'kh, mD', kv: 'kv, mD', pe: 'Entry pressure, bar' };
+$('units').innerHTML = UF.map(f => `<tr><td>${UFL[f]}</td>` +
+  [3, 2, 1, 0].map(u => `<td><input type="number" step="any" id="u${u}_${f}" aria-label="${UN[u]} ${UFL[f]}"></td>`).join('') + '</tr>').join('');
+
+function setForm(p) {
+  p.units.forEach((u, j) => UF.forEach(f => { $(`u${j}_${f}`).value = u[f]; }));
+  KEYS.forEach(k => { $(k).value = p[k]; });
+  $('autoPe').checked = p.autoPe; $('openTop').checked = p.openTop;
+  syncPe();
+}
+function getForm() {
+  const p = { units: [0, 1, 2, 3].map(j => Object.fromEntries(UF.map(f => [f, parseFloat($(`u${j}_${f}`).value)]))) };
+  KEYS.forEach(k => { p[k] = k === 'lateralH2' ? $(k).value : parseFloat($(k).value); });
+  p.autoPe = $('autoPe').checked; p.openTop = $('openTop').checked;
+  return p;
+}
+function syncPe() {
+  const auto = $('autoPe').checked;
+  for (let j = 0; j < 4; j++) {
+    const el = $(`u${j}_pe`); el.disabled = auto;
+    if (auto) {
+      const v = leverett(parseFloat($(`u${j}_phi`).value), parseFloat($(`u${j}_kh`).value));
+      el.value = isFinite(v) ? +v.toPrecision(3) : '';
+    }
+  }
+  $('peScreen').disabled = $('lateralH2').value !== 'screen';
+}
+function save() { try { localStorage.setItem('h2sim-inputs', JSON.stringify({ p: getForm(), preset: $('preset').value })); } catch (e) {} }
+function load() {
+  try { const s = JSON.parse(localStorage.getItem('h2sim-inputs')); if (s && s.p && s.p.units) { $('preset').value = s.preset || 'base'; return s.p; } } catch (e) {}
+  return clone(BASE);
+}
+document.querySelector('.inputs').addEventListener('input', e => { if (e.target.id !== 'preset') { syncPe(); save(); } });
+$('preset').addEventListener('change', () => { setForm(PRESETS[$('preset').value](clone(BASE))); save(); });
+$('reset').addEventListener('click', () => { $('preset').value = 'base'; setForm(clone(BASE)); save(); });
+setForm(load());
+
+function validate(p) {
+  const bad = [];
+  p.units.forEach((u, j) => {
+    if (!(u.h > 0)) bad.push(`${UN[j]} thickness`);
+    if (!(u.nz >= 1 && u.nz <= 12)) bad.push(`${UN[j]} cells (1 to 12)`);
+    if (!(u.phi > 0 && u.phi < 60)) bad.push(`${UN[j]} porosity`);
+    if (!(u.kh > 0)) bad.push(`${UN[j]} kh`);
+    if (!(u.kv > 0)) bad.push(`${UN[j]} kv`);
+    if (!(u.pe > 0)) bad.push(`${UN[j]} entry pressure`);
+  });
+  if (!(p.nr >= 5 && p.nr <= 30)) bad.push('radial cells (5 to 30)');
+  ['Mrate', 'L', 'zUnconf', 'rhoW', 'muW', 'muH', 'Tend', 'dtMax', 'lambda', 'nW', 'nH'].forEach(k => { if (!(p[k] > 0)) bad.push(k); });
+  if (!(p.Swr >= 0 && p.Swr < 0.6)) bad.push('Swr (0 to 0.6)');
+  return bad;
+}
+function toSim(p) {
+  return {
+    L: p.L, nr: Math.round(p.nr), zUnconf: p.zUnconf, domeAmp: p.domeAmp || 0, domeSigma: p.domeSigma,
+    units: p.units.map(u => ({ h: u.h, nz: Math.round(u.nz), phi: u.phi / 100, kh: u.kh, kv: u.kv,
+      pe: p.autoPe ? leverett(u.phi, u.kh) : u.pe })),
+    T: p.Tc + 273.15, rhoW: p.rhoW, muW: p.muW, muH: p.muH, Swr: p.Swr, nW: p.nW, nH: p.nH, lambda: p.lambda,
+    Mrate: p.Mrate, lateralH2: p.lateralH2, peScreen: p.peScreen, openTop: p.openTop,
+    Tend: p.Tend, dtMax: p.dtMax, snapYears: [], targetIt: 8, maxIt: 20, xH2: p.xH2, Dm: p.Dm, mArchie: p.mArchie };
+}
+
+// ---------- worker ----------
+const workerURL = URL.createObjectURL(new Blob([$('simsrc').textContent], { type: 'text/javascript' }));
+let worker = null, RES = null, FRAC = 0.7;
+function setBusy(b) { $('run').disabled = b; $('stop').disabled = !b; $('preset').disabled = b; }
+$('run').addEventListener('click', () => {
+  const p = getForm(), bad = validate(p);
+  if (bad.length) { $('status').textContent = 'Check these inputs: ' + bad.join(', ') + '.'; return; }
+  FRAC = p.fracGrad;
+  if (worker) worker.terminate();
+  worker = new Worker(workerURL);
+  setBusy(true); $('bar').style.width = '0';
+  $('status').textContent = 'Running…';
+  worker.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'prog') {
+      $('bar').style.width = (100 * m.f).toFixed(1) + '%';
+      $('status').textContent = `Running: ${Math.round(m.f * p.Tend).toLocaleString()} of ${p.Tend.toLocaleString()} years, ${m.n} steps`;
+    } else if (m.type === 'done') {
+      setBusy(false); worker.terminate(); worker = null; RES = m.r; $('bar').style.width = '100%';
+      $('status').textContent = RES.ok ? `Done in ${RES.wall.toFixed(1)} s.` :
+        `Solver stopped at ${Math.round(RES.tEnd).toLocaleString()} years: try a smaller largest time step or fewer cells. Results up to that time are shown.`;
+      render();
+    } else {
+      setBusy(false); $('status').textContent = 'Error: ' + m.msg;
+    }
+  };
+  worker.onerror = e => { setBusy(false); $('status').textContent = 'Error: ' + e.message; };
+  worker.postMessage(toSim(p));
+});
+$('stop').addEventListener('click', () => { if (worker) worker.terminate(); worker = null; setBusy(false); $('status').textContent = 'Stopped.'; });
+
+// ---------- rendering ----------
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const Mt = v => (v / 1e9).toFixed(v < 1e8 ? 3 : 2);
+const pct = (v, g) => g > 0 ? (100 * v / g).toFixed(0) + '%' : '–';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function render() {
+  const r = RES, b = r.budget;
+  const pk = r.hist.reduce((a, h) => h.gw > a.gw ? h : a, r.hist[0]);
+  const over = pk.gw > FRAC;
+  const cards = [
+    [Mt(b.units[2]) + ' Mt', `In the reservoir, ${pct(b.units[2], b.gen)} of generated`],
+    [Mt(b.top) + ' Mt', `Through the cap by flow`],
+    [Mt(b.lat) + ' Mt', `Out of the sides`],
+    [pk.gw.toFixed(2) + ' psi/ft', `Peak source gradient at ${Math.round(pk.t).toLocaleString()} yr${over ? ', above fracture gradient' : ''}`]];
+  $('cards').innerHTML = cards.map((c, i) => `<div class="card${i === 3 && over ? ' bad' : ''}"><b>${c[0]}</b><span>${esc(c[1])}</span></div>`).join('');
+  $('runinfo').textContent = `${Mt(b.gen)} Mt generated over ${Math.round(r.tEnd).toLocaleString()} years. ${r.steps} time steps, ${r.cuts} cuts, ${r.wall.toFixed(1)} s. Mass-balance closure ${b.closurePct.toExponential(1)}% of generated. Hydrostatic gradient ${r.hydroGrad.toFixed(3)} psi/ft.`;
+  const rows = [['Source', b.units[0]], ['Carrier', b.units[1]], ['Reservoir', b.units[2]], ['Cap', b.units[3]],
+    ['Out through the sides', b.lat], ['Out through the top of the cap', b.top], ['Generated', b.gen]];
+  $('btab').innerHTML = '<thead><tr><th>Where</th><th>H₂ (Mt)</th><th>Share</th></tr></thead><tbody>' +
+    rows.map(x => `<tr><td>${x[0]}</td><td>${Mt(x[1])}</td><td>${pct(x[1], b.gen)}</td></tr>`).join('') + '</tbody>';
+  const d = r.diffusion;
+  $('diff').innerHTML = `Diffusion through the cap (estimate): contact area ${(d.Acon / 1e6).toFixed(2)} km², ${d.into_t.toFixed(0)} t of dissolved H₂ into the cap and ${d.out_t.toFixed(1)} t out of its top by the end of the run. ` +
+    `Cap diffusion lag L²/6D = ${d.tLagMyr.toFixed(2)} Myr; steady leak afterwards ${d.steadyKgYr.toPrecision(2)} kg/yr. If the accumulation persists: ` +
+    d.proj.map(q => `${q.years >= 1e6 ? q.years / 1e6 + ' Myr' : q.years / 1e3 + ' kyr'} → ${q.lost_t.toPrecision(2)} t`).join(', ') + '.';
+  $('tsl').max = r.snaps.length - 1; $('tsl').value = r.snaps.length - 1;
+  drawSec(); drawBud(); drawGrad();
+}
+
+// colour ramp (viridis-like)
+const RAMP = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+const ramp = t => { t = Math.min(1, Math.max(0, t)) * (RAMP.length - 1); const i = Math.min(RAMP.length - 2, Math.floor(t)), f = t - i;
+  return `rgb(${RAMP[i].map((v, j) => Math.round(v + f * (RAMP[i + 1][j] - v))).join(',')})`; };
+const sec = $('sec');
+function drawSec() {
+  const W = sec.clientWidth, H = sec.clientHeight, dpr = window.devicePixelRatio || 1;
+  sec.width = W * dpr; sec.height = H * dpr;
+  const g = sec.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  g.font = '12px Archivo, sans-serif';
+  if (!RES) { g.fillStyle = css('--mut'); g.fillText('No run yet.', 12, 24); return; }
+  const G = RES.grid, nr = G.nr, nz = G.nz, field = $('field').value;
+  const sn = RES.snaps[+$('tsl').value];
+  $('tlab').textContent = Math.round(sn.t).toLocaleString() + ' yr';
+  const arr = sn[field];
+  let lo = 0, hi = 0.8 - 0;
+  if (field === 'sH') { hi = 1 - (RES.Swr ?? 0.2); hi = 0.8; }
+  else { let mn = Infinity, mx = -Infinity; RES.snaps.forEach(s => s[field].forEach(v => { mn = Math.min(mn, v); mx = Math.max(mx, v); }));
+    lo = field === 'gradW' ? Math.min(0.45, mn) : Math.min(0, mn); hi = mx > lo ? mx : lo + 1; }
+  const mL = 54, mR = 8, mT = 8, mB = 26;
+  const zTop = G.zTopC, zBot = G.layTop[nz - 1] + G.layDz[nz - 1] + Math.max(...G.domeR);
+  const X = r => mL + (r + G.R) / (2 * G.R) * (W - mL - mR), Y = z => mT + (z - zTop) / (zBot - zTop) * (H - mT - mB);
+  for (let i = 0; i < nr; i++) for (let k = 0; k < nz; k++) {
+    const v = arr[i * nz + k]; g.fillStyle = ramp((v - lo) / (hi - lo));
+    const z1 = Y(G.layTop[k] + G.domeR[i]), z2 = Y(G.layTop[k] + G.layDz[k] + G.domeR[i]);
+    for (const sgn of [1, -1]) { const a = X(sgn * G.rE[i]), c = X(sgn * G.rE[i + 1]); g.fillRect(Math.min(a, c), z1, Math.abs(c - a) + 0.6, z2 - z1 + 0.6); }
+  }
+  // unit boundaries and labels
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1; g.setLineDash([4, 3]);
+  for (let k = 1; k < nz; k++) if (G.layUnit[k] !== G.layUnit[k - 1]) {
+    g.beginPath();
+    for (let i = nr - 1; i >= 0; i--) { const y = Y(G.layTop[k] + G.domeR[i]); g.lineTo(X(-G.rE[i + 1]), y); g.lineTo(X(-G.rE[i]), y); }
+    for (let i = 0; i < nr; i++) { const y = Y(G.layTop[k] + G.domeR[i]); g.lineTo(X(G.rE[i]), y); g.lineTo(X(G.rE[i + 1]), y); }
+    g.stroke();
+  }
+  g.setLineDash([]);
+  let k0 = 0;
+  for (let k = 1; k <= nz; k++) if (k === nz || G.layUnit[k] !== G.layUnit[k0]) {
+    const zm = (G.layTop[k0] + G.layTop[k - 1] + G.layDz[k - 1]) / 2 + G.domeR[nr - 1];
+    const y = Y(zm) + 4, txt = UN[G.layUnit[k0]];
+    g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(txt, W - mR - 8 - g.measureText(txt).width, y);
+    g.fillStyle = '#fff'; g.fillText(txt, W - mR - 8 - g.measureText(txt).width, y); k0 = k;
+  }
+  // axes
+  g.fillStyle = css('--mut'); g.strokeStyle = css('--line'); g.lineWidth = 1;
+  const step = (zBot - zTop) > 600 ? 200 : 100;
+  for (let z = Math.ceil(zTop / step) * step; z <= zBot; z += step) { g.fillText(z + ' m', 4, Y(z) + 4); }
+  [-G.R, 0, G.R].forEach(r => { const t = r === 0 ? 'centre' : (Math.abs(r) / 1000).toFixed(2) + ' km'; g.fillText(t, Math.min(W - g.measureText(t).width - 4, Math.max(mL, X(r) - g.measureText(t).width / 2)), H - 8); });
+  const unit = field === 'sH' ? '' : field === 'dpW' ? ' bar' : ' psi/ft';
+  $('secleg').innerHTML = `<span style="display:flex;align-items:center;gap:8px">${(+lo.toFixed(2))}${unit}<i style="width:140px;height:12px;background:linear-gradient(90deg,${[0, .25, .5, .75, 1].map(ramp).join(',')})"></i>${(+hi.toFixed(2))}${unit}</span><span>Mirrored about the centre axis; dashed lines mark unit contacts.</span>`;
+}
+const svgSize = s => [s.clientWidth, s.clientHeight];
+function axes(W, H, m, xmax, ymin, ymax, ylab, xlab) {
+  const X = t => m.l + t / xmax * (W - m.l - m.r), Y = v => H - m.b - (v - ymin) / (ymax - ymin) * (H - m.t - m.b);
+  const nice = (span, n) => { const r = span / n, p = 10 ** Math.floor(Math.log10(r)), q = r / p; return (q < 1.5 ? 1 : q < 3.5 ? 2 : q < 7.5 ? 5 : 10) * p; };
+  const ys = nice(ymax - ymin, 4), xs = nice(xmax, W < 520 ? 3 : 5);
+  let s = '';
+  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax + 1e-9; v += ys) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${+v.toFixed(3)}</text>`;
+  for (let t = 0; t <= xmax + 1e-9; t += xs) { const end = X(t) > W - m.r - 30; s += `<text x="${end ? W - m.r : X(t)}" y="${H - m.b + 16}" text-anchor="${end ? 'end' : 'middle'}" font-size="12" fill="var(--mut)">${t.toLocaleString()}</text>`; }
+  s += `<text x="${m.l}" y="${m.t - 6}" font-size="12" fill="var(--mut)">${ylab}</text><text x="${W - m.r}" y="${H - 2}" text-anchor="end" font-size="12" fill="var(--mut)">${xlab}</text>`;
+  return { X, Y, s };
+}
+function drawBud() {
+  const s = $('bud'), [W, H] = svgSize(s);
+  if (!RES) { s.innerHTML = ''; return; }
+  const h = RES.hist, tmax = h[h.length - 1].t, ymax = Math.max(1e-9, ...h.map(x => x.gen)) / 1e9;
+  const A = axes(W, H, { l: 50, r: 12, t: 20, b: 38 }, tmax, 0, ymax * 1.05, 'H₂ mass (Mt)', 'years');
+  const series = [x => x.m[0], x => x.m[1], x => x.m[2], x => x.m[3], x => x.lat, x => x.top];
+  const cols = ['--u0', '--u1', '--u2', '--u3', '--sides', '--top'];
+  const cum = h.map(() => 0); let out = A.s;
+  series.forEach((f, j) => {
+    const lower = cum.slice(); h.forEach((x, i) => { cum[i] += f(x) / 1e9; });
+    const pts = h.map((x, i) => `${A.X(x.t).toFixed(1)},${A.Y(cum[i]).toFixed(1)}`).concat(h.map((x, i) => i).reverse().map(i => `${A.X(h[i].t).toFixed(1)},${A.Y(lower[i]).toFixed(1)}`));
+    out += `<polygon points="${pts.join(' ')}" fill="var(${cols[j]})" opacity=".92"/>`;
+  });
+  out += `<polyline points="${h.map(x => `${A.X(x.t).toFixed(1)},${A.Y(x.gen / 1e9).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
+  s.innerHTML = out;
+}
+function drawGrad() {
+  const s = $('grad'), [W, H] = svgSize(s);
+  if (!RES) { s.innerHTML = ''; return; }
+  const h = RES.hist.filter(x => x.t > 0), tmax = RES.hist[RES.hist.length - 1].t;
+  const ymax = Math.max(FRAC || 0, ...h.map(x => x.gh)) * 1.08, ymin = 0.4;
+  const A = axes(W, H, { l: 50, r: 12, t: 20, b: 38 }, tmax, ymin, ymax, 'psi/ft', 'years');
+  const line = (f, c, dash, w) => `<polyline points="${h.map(x => `${A.X(x.t).toFixed(1)},${A.Y(f(x)).toFixed(1)}`).join(' ')}" fill="none" stroke="var(${c})" stroke-width="${w}" ${dash ? 'stroke-dasharray="6 4"' : ''}/>`;
+  const hl = (v, c) => `<line x1="${A.X(0)}" x2="${A.X(tmax)}" y1="${A.Y(v)}" y2="${A.Y(v)}" stroke="var(${c})" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  s.innerHTML = A.s + hl(RES.hydroGrad, '--sides') + (FRAC > 0 ? hl(FRAC, '--warn') : '') + line(x => x.gh, '--ink', false, 1.5) + line(x => x.gw, '--u0', false, 2.5);
+}
+$('field').addEventListener('change', drawSec);
+$('tsl').addEventListener('input', drawSec);
+const ro = new ResizeObserver(() => { drawSec(); drawBud(); drawGrad(); });
+['secfig', 'budfig', 'gradfig'].forEach(id => ro.observe($(id)));
+$('copy').addEventListener('click', async () => {
+  if (!RES) { $('copied').textContent = 'Run a case first.'; return; }
+  const lines = ['years,source_kg,carrier_kg,reservoir_kg,cap_kg,out_sides_kg,out_top_kg,generated_kg,source_grad_brine_psift,source_grad_H2_psift']
+    .concat(RES.hist.map(x => [x.t.toFixed(2), ...x.m.map(v => v.toFixed(0)), x.lat.toFixed(0), x.top.toFixed(0), x.gen.toFixed(0), x.gw.toFixed(4), x.gh.toFixed(4)].join(',')));
+  try { await navigator.clipboard.writeText(lines.join('\n')); $('copied').textContent = `Copied ${RES.hist.length} rows.`; }
+  catch (e) { $('copied').textContent = 'Copy was blocked by the browser.'; }
+});
+$('run').click();
+}
+</script>
+</body>
+</html>
